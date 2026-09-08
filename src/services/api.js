@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE_URL = "http://localhost:8080/api"
+const API_BASE_URL = import.meta.env.VITE_API_URL || "https://movia-backend1.onrender.com/api";
 
 
 const api = axios.create({
@@ -369,7 +369,7 @@ export const notificationsAPI = {
 export const oauth2API = {
   googleLogin: () => {
     // Redirect to Google OAuth2 login
-    window.location.href = 'http://localhost:8080/oauth2/authorization/google';
+    window.location.href = `${API_BASE_URL.replace(/\/api$/, '')}/oauth2/authorization/google`;
   },
 
   handleOAuth2Success: () =>

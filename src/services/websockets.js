@@ -3,7 +3,7 @@ import { Client } from '@stomp/stompjs';
 
 const WS_URL =
   import.meta.env.VITE_WS_URL ||
-  'http://localhost:8080/ws';
+  'https://movia-backend1.onrender.com/ws';
 
 class WebSocketService {
 
