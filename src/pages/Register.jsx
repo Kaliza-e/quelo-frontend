@@ -1,395 +1,505 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import {
+  Mail,
+  Lock,
+  Phone,
+  User,
+  Eye,
+  EyeOff,
+  Loader2,
+  ArrowLeft,
+  ArrowRight,
+  Users,
+  Building2,
+  Check,
+  AlertCircle,
+  ShieldCheck,
+} from 'lucide-react';
+import { queloNotify } from '../services/queloNotify';
 import { useAuth } from '../contexts/AuthContext';
-import { Lock, Mail, Phone, User, Loader2, Eye, EyeOff, Zap, Car, Users, CheckCircle } from 'lucide-react';
-import { toast } from 'sonner';
-import { driversAPI } from '../services/api';
-import MoviaBrand from '../components/MoviaBrand';
-import GoogleSignIn from '../components/GoogleSignIn';
+import { queloInstitutionsAPI } from '../services/queloApi';
+import { QueloLogo } from '../components/brand/QueloBrand';
+
+const ACCOUNT_TYPES = [
+  {
+    id: 'COMMUNITY_MEMBER',
+    title: 'Community Member',
+    description: 'Join queues and recover lost belongings.',
+    icon: Users,
+  },
+  {
+    id: 'INSTITUTION_REP',
+    title: 'Institution Representative',
+    description: 'Manage queues, branches and claims.',
+    icon: Building2,
+  },
+];
 
 const Register = () => {
   const navigate = useNavigate();
-  const { register, login } = useAuth();
+  const { register } = useAuth();
 
+  const [accountType, setAccountType] = useState('COMMUNITY_MEMBER');
+
+  // Core registration fields (matching backend RegisterRequest)
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [username, setUsername] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
   const [email, setEmail] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState('PASSENGER');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-    try {
-      const res = await register({ firstName, lastName, username, phoneNumber, email, password, role });
-      const createdUserId = res?.data?.user?.id || res?.data?.id;
+  // Optional conditional institution application fields (submitted for Platform Admin approval)
+  const [institutionName, setInstitutionName] = useState('');
+  const [institutionCategory, setInstitutionCategory] = useState('Healthcare');
+  const [institutionCity, setInstitutionCity] = useState('');
+  const [institutionCountry, setInstitutionCountry] = useState('');
 
-      if (role === 'DRIVER') {
-        try {
-          const userData = await login({ email, password });
-          const actualUserId = userData?.id || createdUserId;
-          await driversAPI.create({
-            firstName,
-            lastName,
-            phoneNumber,
-            licenseNumber: 'PENDING',
-            userId: actualUserId,
-            user_id: actualUserId
-          });
-          toast.success('Driver account created! Welcome to Movia.');
-          navigate('/driver');
-        } catch (driverErr) {
-          console.warn('Driver profile creation failed:', driverErr);
-          toast.success('Account created! Welcome to Movia.');
-          navigate('/login');
-        }
-      } else {
-        toast.success('Account created! Welcome to Movia.');
-        navigate('/login');
-      }
-    } catch (err) {
-      setError(err?.response?.data?.message || 'Registration failed. Please try again.');
-    } finally {
-      setLoading(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [serverError, setServerError] = useState('');
+
+  const clearError = (key) => {
+    if (fieldErrors[key]) {
+      setFieldErrors((prev) => ({ ...prev, [key]: '' }));
     }
   };
 
-  const inputStyle = {
-    background: 'rgba(255,255,255,0.12)',
-    border: '1.5px solid rgba(255,255,255,0.18)',
-    color: '#fff',
+  const validate = () => {
+    const errors = {};
+    if (!firstName.trim()) errors.firstName = 'First name is required.';
+    if (!lastName.trim()) errors.lastName = 'Last name is required.';
+    if (!username.trim() || username.trim().length < 3) {
+      errors.username = 'Username must be at least 3 characters.';
+    }
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      errors.email = 'Enter a valid email address.';
+    }
+    if (!phoneNumber.trim()) errors.phoneNumber = 'Phone number is required.';
+    if (!password || password.length < 6) {
+      errors.password = 'Password must be at least 6 characters.';
+    }
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
   };
-  const onFocus = (e) => {
-    e.target.style.border = '1.5px solid rgba(255,255,255,0.55)';
-    e.target.style.background = 'rgba(255,255,255,0.16)';
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (submitting) return;
+    setServerError('');
+
+    if (!validate()) return;
+
+    setSubmitting(true);
+    try {
+      // Never auto-grant administrative privileges during self-registration.
+      // All self-registered accounts start with standard USER permissions;
+      // institution representatives are elevated only after Platform Admin approval.
+      await register({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        username: username.trim(),
+        email: email.trim(),
+        phoneNumber: phoneNumber.trim(),
+        password,
+        role: 'USER',
+      });
+
+      // If Institution Representative provided institution details, submit a PENDING application
+      if (accountType === 'INSTITUTION_REP' && institutionName.trim()) {
+        try {
+          await queloInstitutionsAPI.apply({
+            name: institutionName.trim(),
+            category: institutionCategory,
+            city: institutionCity.trim(),
+            country: institutionCountry.trim(),
+            contactEmail: email.trim(),
+            contactPhone: phoneNumber.trim(),
+            description: `Submitted during registration by ${firstName.trim()} ${lastName.trim()}.`,
+          });
+          queloNotify.success({
+            title: 'Account created',
+            description: 'Your institution application has been submitted for admin review.',
+          });
+        } catch {
+          queloNotify.info({
+            title: 'Account created',
+            description: 'You can complete your institution application from Profile.',
+          });
+        }
+      } else {
+        queloNotify.success({
+          title: 'Account created',
+          description: 'Sign in to continue to your Quelo account.',
+        });
+      }
+
+      navigate('/login', { replace: true });
+    } catch (err) {
+      const msg =
+        err?.response?.data?.message ||
+        'Registration could not be completed. Please review your details and try again.';
+      setServerError(msg);
+    } finally {
+      setSubmitting(false);
+    }
   };
-  const onBlur = (e) => {
-    e.target.style.border = '1.5px solid rgba(255,255,255,0.18)';
-    e.target.style.background = 'rgba(255,255,255,0.12)';
-  };
-  const inputCls = "w-full py-3 rounded-xl text-sm outline-none transition-all placeholder-white/30";
 
   return (
-    <div className="min-h-screen flex overflow-hidden" style={{ fontFamily: 'Outfit, sans-serif' }}>
-
-      {/* ── Left panel — illustration / branding ── */}
-      <div
-        className="hidden lg:flex lg:w-[48%] relative overflow-hidden flex-col justify-between p-12"
-        style={{ background: 'linear-gradient(160deg, #EEF0FF 0%, #ddd8ff 60%, #c7c0ff 100%)' }}
-      >
-        {/* Organic blob shapes */}
-        <div
-          className="absolute"
-          style={{
-            width: '520px', height: '520px',
-            background: 'rgba(108,99,255,0.10)',
-            borderRadius: '60% 40% 55% 45% / 50% 60% 40% 50%',
-            top: '50%', left: '50%',
-            transform: 'translate(-50%, -50%)',
-          }}
-        />
-        <div
-          className="absolute"
-          style={{
-            width: '380px', height: '380px',
-            background: 'rgba(108,99,255,0.07)',
-            borderRadius: '40% 60% 45% 55% / 60% 40% 60% 40%',
-            top: '45%', left: '48%',
-            transform: 'translate(-50%, -50%)',
-          }}
-        />
-
-        {/* Floating dot accents */}
-        <div className="absolute top-16 right-16 w-5 h-5 rounded-full" style={{ background: 'rgba(108,99,255,0.25)' }} />
-        <div className="absolute top-32 right-32 w-3 h-3 rounded-full" style={{ background: 'rgba(108,99,255,0.18)' }} />
-        <div className="absolute bottom-24 left-16 w-4 h-4 rounded-full" style={{ background: 'rgba(108,99,255,0.20)' }} />
-        <div className="absolute bottom-40 left-32 w-2.5 h-2.5 rounded-full" style={{ background: 'rgba(108,99,255,0.15)' }} />
-
-        {/* Logo */}
-        <MoviaBrand size="lg" className="relative z-10" />
-
-        {/* Center illustration — role cards in blob */}
-        <div className="relative flex items-center justify-center z-10 flex-1 py-6">
-          <div
-            className="flex flex-col items-center justify-center gap-3 p-8"
-            style={{
-              width: '260px', height: '260px',
-              background: 'rgba(108,99,255,0.10)',
-              borderRadius: '55% 45% 60% 40% / 45% 55% 45% 55%',
-            }}
-          >
-            {[
-              { Icon: Users, label: 'Passenger', desc: 'Book & track trips' },
-              { Icon: Car, label: 'Driver', desc: 'Manage your routes' },
-            ].map(({ Icon, label, desc }) => (
-              <div
-                key={label}
-                className="flex items-center gap-3 w-full px-4 py-2.5 rounded-2xl"
-                style={{ background: 'rgba(108,99,255,0.15)', border: '1px solid rgba(108,99,255,0.2)' }}
-              >
-                <div className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: '#6C63FF' }}>
-                  <Icon className="w-4 h-4 text-white" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold leading-none" style={{ color: '#1A1A2E' }}>{label}</p>
-                  <p className="text-xs mt-0.5" style={{ color: '#6B7280' }}>{desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Bottom text */}
-        <div className="relative z-10 space-y-3">
-          <div className="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold"
-            style={{ background: 'rgba(108,99,255,0.12)', color: '#6C63FF' }}>
-            <Zap className="w-3 h-3" />
-            Join thousands of commuters across Rwanda
-          </div>
-          <h2 className="text-2xl font-bold leading-snug" style={{ color: '#1A1A2E' }}>
-            Start your<br />
-            <span style={{ color: '#6C63FF' }}>smarter commute.</span>
-          </h2>
-          <div className="space-y-1.5 pt-1">
-            {['Free to join — no hidden fees', 'Works on any device or phone', 'USSD booking without internet'].map((f) => (
-              <div key={f} className="flex items-center gap-2 text-sm" style={{ color: '#4B5563' }}>
-                <CheckCircle className="w-3.5 h-3.5 flex-shrink-0" style={{ color: '#6C63FF' }} />
-                {f}
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Organic wave divider */}
-      <div className="hidden lg:block absolute left-[48%] top-0 h-full z-10" style={{ width: '60px', transform: 'translateX(-50%)' }}>
-        <svg viewBox="0 0 60 900" preserveAspectRatio="none" className="h-full w-full">
-          <path
-            d="M30,0 C45,150 15,300 35,450 C55,600 20,750 30,900 L60,900 L60,0 Z"
-            fill="#5046e4"
-          />
-        </svg>
-      </div>
-
-      {/* ── Right panel — form ── */}
-      <div
-        className="flex-1 flex items-center justify-center p-8 lg:p-12 overflow-y-auto"
-        style={{ background: '#5046e4' }}
-      >
-        <div className="w-full max-w-sm py-2">
-
-          {/* Mobile logo */}
-          <MoviaBrand
-            size="md"
-            className="mb-6 lg:hidden"
-          />
-
-          {/* Heading */}
-          <div className="mb-6">
-            <h1 className="text-3xl font-bold text-white mb-1">Create Account</h1>
-            <p className="text-sm" style={{ color: 'rgba(255,255,255,0.6)' }}>Join Movia and travel smarter today</p>
+    <div className="min-h-[100dvh] bg-[#F8FAF9] text-[#082D2B] flex flex-col justify-center px-4 py-6 sm:px-6 pt-safe pb-safe">
+      <div className="w-full max-w-[480px] mx-auto quelo-auth-enter">
+        {/* Top Back Navigation + Brand */}
+        <header className="mb-5">
+          <div className="flex items-center justify-between mb-4">
+            <Link
+              to="/login"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B] hover:text-[#082D2B] transition-colors py-1.5 pr-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#14B8A6]"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back to sign in</span>
+            </Link>
+            <QueloLogo size="sm" />
           </div>
 
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-3.5">
+          <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-[#082D2B] leading-tight">
+            Create your account.
+          </h1>
+          <p className="text-sm text-[#64748B] mt-1">
+            One Quelo account connects SmartQueue and Lost &amp; Found.
+          </p>
+        </header>
 
-            {/* Name row */}
-            <div className="grid grid-cols-2 gap-3">
+        {/* White Registration Surface */}
+        <main className="bg-white rounded-3xl border border-[#E2E8E7] shadow-card p-5 sm:p-7 space-y-5">
+          {/* Account Type Selector Cards */}
+          <div>
+            <p id="account-type-label" className="text-xs font-semibold text-[#082D2B] mb-2.5">
+              Choose how you&apos;ll use Quelo
+            </p>
+            <div
+              role="radiogroup"
+              aria-labelledby="account-type-label"
+              className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+            >
+              {ACCOUNT_TYPES.map(({ id, title, description, icon: Icon }) => {
+                const selected = accountType === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    disabled={submitting}
+                    onClick={() => setAccountType(id)}
+                    className={`relative text-left p-3.5 rounded-2xl border transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#14B8A6] ${
+                      selected
+                        ? 'bg-[#E8F7F4] border-[#14B8A6] shadow-xs'
+                        : 'bg-white border-[#E2E8E7] hover:border-[#CBD5E1] hover:bg-[#F8FAF9]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors ${
+                          selected ? 'bg-[#082D2B] text-[#14B8A6]' : 'bg-[#F8FAF9] text-[#64748B]'
+                        }`}
+                      >
+                        <Icon className="w-[18px] h-[18px]" />
+                      </div>
+                      <span
+                        className={`w-5 h-5 rounded-full flex items-center justify-center border transition-all ${
+                          selected
+                            ? 'bg-[#14B8A6] border-[#14B8A6] text-white scale-100'
+                            : 'border-[#CBD5E1] bg-white scale-95'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {selected && <Check className="w-3 h-3 stroke-[3]" />}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-[#082D2B] leading-snug">{title}</p>
+                    <p className="text-[11px] text-[#64748B] mt-0.5 leading-relaxed">{description}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Server Error */}
+          {serverError && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-700 text-xs font-medium flex items-start gap-2.5"
+            >
+              <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+              <span>{serverError}</span>
+            </div>
+          )}
+
+          {/* Registration Form */}
+          <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
+            {/* First & Last Name */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold mb-1" style={{ color: 'rgba(255,255,255,0.7)' }}>First Name</label>
+                <label htmlFor="reg-first-name" className="block text-xs font-semibold text-[#082D2B] mb-1">
+                  First name <span className="text-[#14B8A6]">*</span>
+                </label>
                 <div className="relative">
-                  <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'rgba(255,255,255,0.45)' }} />
+                  <User className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
+                    id="reg-first-name"
                     type="text"
-                    placeholder="Jean"
+                    autoComplete="given-name"
+                    autoCapitalize="words"
+                    disabled={submitting}
                     value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                    required
-                    className={`${inputCls} pl-10 pr-3`}
-                    style={inputStyle}
-                    onFocus={onFocus}
-                    onBlur={onBlur}
+                    onChange={(e) => {
+                      setFirstName(e.target.value);
+                      clearError('firstName');
+                    }}
+                    placeholder="Alex"
+                    aria-invalid={!!fieldErrors.firstName}
+                    className={`quelo-input h-11 pl-10 rounded-xl ${fieldErrors.firstName ? 'border-rose-400' : ''}`}
                   />
                 </div>
+                {fieldErrors.firstName && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.firstName}</p>}
               </div>
+
               <div>
-                <label className="block text-xs font-semibold mb-1" style={{ color: 'rgba(255,255,255,0.7)' }}>Last Name</label>
+                <label htmlFor="reg-last-name" className="block text-xs font-semibold text-[#082D2B] mb-1">
+                  Last name <span className="text-[#14B8A6]">*</span>
+                </label>
                 <input
+                  id="reg-last-name"
                   type="text"
-                  placeholder="Mutoni"
+                  autoComplete="family-name"
+                  autoCapitalize="words"
+                  disabled={submitting}
                   value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  required
-                  className={`${inputCls} px-4`}
-                  style={inputStyle}
-                  onFocus={onFocus}
-                  onBlur={onBlur}
+                  onChange={(e) => {
+                    setLastName(e.target.value);
+                    clearError('lastName');
+                  }}
+                  placeholder="Morgan"
+                  aria-invalid={!!fieldErrors.lastName}
+                  className={`quelo-input h-11 rounded-xl ${fieldErrors.lastName ? 'border-rose-400' : ''}`}
                 />
+                {fieldErrors.lastName && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.lastName}</p>}
               </div>
             </div>
 
             {/* Username */}
             <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: 'rgba(255,255,255,0.7)' }}>Username</label>
-              <div className="relative">
-                <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'rgba(255,255,255,0.45)' }} />
-                <input
-                  type="text"
-                  placeholder="jean_mutoni"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  required
-                  className={`${inputCls} pl-10 pr-4`}
-                  style={inputStyle}
-                  onFocus={onFocus}
-                  onBlur={onBlur}
-                />
-              </div>
+              <label htmlFor="reg-username" className="block text-xs font-semibold text-[#082D2B] mb-1">
+                Username <span className="text-[#14B8A6]">*</span>
+              </label>
+              <input
+                id="reg-username"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck="false"
+                disabled={submitting}
+                value={username}
+                onChange={(e) => {
+                  setUsername(e.target.value);
+                  clearError('username');
+                }}
+                placeholder="alexmorgan"
+                aria-invalid={!!fieldErrors.username}
+                className={`quelo-input h-11 rounded-xl ${fieldErrors.username ? 'border-rose-400' : ''}`}
+              />
+              {fieldErrors.username && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.username}</p>}
             </div>
 
-            {/* Phone */}
+            {/* Email Address */}
             <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: 'rgba(255,255,255,0.7)' }}>Phone Number</label>
+              <label htmlFor="reg-email" className="block text-xs font-semibold text-[#082D2B] mb-1">
+                Email address <span className="text-[#14B8A6]">*</span>
+              </label>
               <div className="relative">
-                <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'rgba(255,255,255,0.45)' }} />
+                <Mail className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
-                  type="tel"
-                  placeholder="+250 7XX XXX XXX"
-                  value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(e.target.value)}
-                  className={`${inputCls} pl-10 pr-4`}
-                  style={inputStyle}
-                  onFocus={onFocus}
-                  onBlur={onBlur}
-                />
-              </div>
-            </div>
-
-            {/* Email */}
-            <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: 'rgba(255,255,255,0.7)' }}>Email Address</label>
-              <div className="relative">
-                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'rgba(255,255,255,0.45)' }} />
-                <input
+                  id="reg-email"
                   type="email"
-                  placeholder="you@example.com"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  disabled={submitting}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className={`${inputCls} pl-10 pr-4`}
-                  style={inputStyle}
-                  onFocus={onFocus}
-                  onBlur={onBlur}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    clearError('email');
+                  }}
+                  placeholder="alex@example.com"
+                  aria-invalid={!!fieldErrors.email}
+                  className={`quelo-input h-11 pl-10 rounded-xl ${fieldErrors.email ? 'border-rose-400' : ''}`}
                 />
               </div>
+              {fieldErrors.email && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.email}</p>}
+            </div>
+
+            {/* Phone Number */}
+            <div>
+              <label htmlFor="reg-phone" className="block text-xs font-semibold text-[#082D2B] mb-1">
+                Phone number <span className="text-[#14B8A6]">*</span>
+              </label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="reg-phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  disabled={submitting}
+                  value={phoneNumber}
+                  onChange={(e) => {
+                    setPhoneNumber(e.target.value);
+                    clearError('phoneNumber');
+                  }}
+                  placeholder="+250 788 000 000"
+                  aria-invalid={!!fieldErrors.phoneNumber}
+                  className={`quelo-input h-11 pl-10 rounded-xl ${fieldErrors.phoneNumber ? 'border-rose-400' : ''}`}
+                />
+              </div>
+              {fieldErrors.phoneNumber && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.phoneNumber}</p>}
             </div>
 
             {/* Password */}
             <div>
-              <label className="block text-xs font-semibold mb-1" style={{ color: 'rgba(255,255,255,0.7)' }}>Password</label>
+              <label htmlFor="reg-password" className="block text-xs font-semibold text-[#082D2B] mb-1">
+                Password <span className="text-[#14B8A6]">*</span>
+              </label>
               <div className="relative">
-                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'rgba(255,255,255,0.45)' }} />
+                <Lock className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  id="reg-password"
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="Min. 6 characters"
+                  autoComplete="new-password"
+                  disabled={submitting}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  minLength={6}
-                  className={`${inputCls} pl-10 pr-11`}
-                  style={inputStyle}
-                  onFocus={onFocus}
-                  onBlur={onBlur}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    clearError('password');
+                  }}
+                  placeholder="At least 6 characters"
+                  aria-invalid={!!fieldErrors.password}
+                  className={`quelo-input h-11 pl-10 pr-12 rounded-xl ${fieldErrors.password ? 'border-rose-400' : ''}`}
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2"
-                  style={{ color: 'rgba(255,255,255,0.45)' }}
+                  disabled={submitting}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-xl flex items-center justify-center text-[#64748B] hover:text-[#082D2B] hover:bg-[#F8FAF9] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#14B8A6]"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              {fieldErrors.password && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.password}</p>}
             </div>
 
-            {/* Role selector */}
-            <div>
-              <label className="block text-xs font-semibold mb-1.5" style={{ color: 'rgba(255,255,255,0.7)' }}>I am a...</label>
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  { value: 'PASSENGER', label: 'Passenger', Icon: Users },
-                  { value: 'DRIVER', label: 'Driver', Icon: Car },
-                ].map(({ value, label, Icon }) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => setRole(value)}
-                    className="flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all"
-                    style={role === value
-                      ? { background: 'rgba(255,255,255,0.95)', color: '#5046e4', boxShadow: '0 4px 12px rgba(0,0,0,0.15)' }
-                      : { background: 'rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.7)', border: '1.5px solid rgba(255,255,255,0.18)' }
-                    }
+            {/* Conditional Institution Representative Section */}
+            {accountType === 'INSTITUTION_REP' && (
+              <div className="p-4 rounded-2xl bg-[#F8FAF9] border border-[#D8E2E0] space-y-3 quelo-auth-enter">
+                <div className="flex items-start gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-[#14B8A6] flex-shrink-0 mt-0.5" />
+                  <div className="text-[11px] text-[#475569] leading-relaxed">
+                    <p className="font-bold text-[#082D2B]">Platform approval required</p>
+                    <p className="mt-0.5">
+                      Institution workspaces are activated only after review by a Quelo Platform Administrator.
+                      Optionally include your institution details below to submit an application now.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    disabled={submitting}
+                    value={institutionName}
+                    onChange={(e) => setInstitutionName(e.target.value)}
+                    placeholder="Institution name (optional)"
+                    aria-label="Institution name"
+                    className="quelo-input h-10 text-xs rounded-xl"
+                  />
+                  <select
+                    disabled={submitting}
+                    value={institutionCategory}
+                    onChange={(e) => setInstitutionCategory(e.target.value)}
+                    aria-label="Institution category"
+                    className="quelo-input h-10 text-xs rounded-xl"
                   >
-                    <Icon className="w-4 h-4" />
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
+                    <option value="Healthcare">Healthcare</option>
+                    <option value="Civic Services">Civic Services</option>
+                    <option value="Education">Education</option>
+                    <option value="Banking">Banking</option>
+                    <option value="Community">Community</option>
+                  </select>
+                </div>
 
-            {/* Error */}
-            {error && (
-              <div className="px-4 py-2.5 rounded-xl text-sm"
-                style={{ background: 'rgba(239,68,68,0.2)', border: '1px solid rgba(239,68,68,0.35)', color: '#fca5a5' }}>
-                {error}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    disabled={submitting}
+                    value={institutionCity}
+                    onChange={(e) => setInstitutionCity(e.target.value)}
+                    placeholder="City (optional)"
+                    aria-label="Institution city"
+                    className="quelo-input h-10 text-xs rounded-xl"
+                  />
+                  <input
+                    type="text"
+                    disabled={submitting}
+                    value={institutionCountry}
+                    onChange={(e) => setInstitutionCountry(e.target.value)}
+                    placeholder="Country (optional)"
+                    aria-label="Institution country"
+                    className="quelo-input h-10 text-xs rounded-xl"
+                  />
+                </div>
               </div>
             )}
 
-            {/* Submit */}
+            {/* Submit Button */}
             <button
               type="submit"
-              disabled={loading}
-              className="w-full py-3 rounded-xl font-semibold text-sm transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-              style={{
-                background: 'rgba(255,255,255,0.95)',
-                color: '#5046e4',
-                boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
-              }}
+              disabled={submitting}
+              className="quelo-btn-primary w-full h-12 rounded-2xl text-sm font-bold active:scale-[0.99] mt-2"
             >
-              {loading ? (
-                <span className="flex items-center justify-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin" /> Creating account...
-                </span>
-              ) : 'Create Account'}
+              {submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin text-[#14B8A6]" />
+                  <span>Creating account…</span>
+                </>
+              ) : (
+                <>
+                  <span>Create Account</span>
+                  <ArrowRight className="w-4 h-4 text-[#14B8A6]" />
+                </>
+              )}
             </button>
           </form>
+        </main>
 
-          {/* Divider */}
-          <div className="flex items-center gap-3 my-4">
-            <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.2)' }} />
-            <span className="text-xs" style={{ color: 'rgba(255,255,255,0.45)' }}>or continue with</span>
-            <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.2)' }} />
-          </div>
-
-          {/* Social */}
-          <div className="flex items-center justify-center gap-3">
-            <GoogleSignIn />
-          </div>
-
-          {/* Footer */}
-          <p className="text-center text-sm mt-5" style={{ color: 'rgba(255,255,255,0.55)' }}>
+        {/* Sign-In Prompt */}
+        <footer className="mt-6 text-center space-y-2">
+          <p className="text-sm text-[#64748B]">
             Already have an account?{' '}
-            <Link to="/login" className="font-semibold" style={{ color: '#fff' }}>
-              Sign In
+            <Link
+              to="/login"
+              className="font-bold text-[#082D2B] hover:text-[#0D9488] underline decoration-[#14B8A6] underline-offset-4 transition-colors"
+            >
+              Sign in.
             </Link>
           </p>
-        </div>
+          <p className="text-[11px] text-[#94A3B8]">
+            Connect. Access. Belong.
+          </p>
+        </footer>
       </div>
     </div>
   );

@@ -1,4 +1,186 @@
-
+@import "./fonts.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  :root {
+    --quelo-deep: #073B36;
+    --quelo-darker: #062E2B;
+    --quelo-teal: #12BFAE;
+    --quelo-mint: #E8F7F4;
+    --quelo-bg: #F5F8F7;
+    --quelo-text: #102D2A;
+    --quelo-slate: #71818A;
+    --quelo-border: #E4ECE9;
+    --quelo-white: #FFFFFF;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #102D2A;
+    background-color: #F5F8F7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    background-color: #F5F8F7;
+    color: #102D2A;
+  }
+}
+
+@layer components {
+  /* ── Quelo Surface & Card System ── */
+  .quelo-card {
+    @apply bg-white rounded-2xl border border-[#E2E8E7] transition-all duration-200;
+    box-shadow: 0 1px 3px rgba(8, 45, 43, 0.04), 0 4px 14px rgba(8, 45, 43, 0.03);
+  }
+
+  .quelo-card-interactive {
+    @apply quelo-card cursor-pointer;
+  }
+  .quelo-card-interactive:hover {
+    border-color: rgba(20, 184, 166, 0.45);
+    box-shadow: 0 8px 24px rgba(8, 45, 43, 0.07);
+  }
+
+  .quelo-anchor-card {
+    @apply rounded-2xl text-white transition-all duration-200;
+    background-color: #082D2B;
+    box-shadow: 0 10px 26px rgba(8, 45, 43, 0.16);
+  }
+
+  /* ── Quelo Buttons ── */
+  .quelo-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 font-semibold rounded-xl px-4 py-2.5 text-sm transition-all duration-200 select-none disabled:opacity-50 disabled:cursor-not-allowed;
+    background-color: #082D2B;
+    color: #FFFFFF;
+  }
+  .quelo-btn-primary:hover:not(:disabled) {
+    background-color: #0D3F3C;
+  }
+
+  .quelo-btn-teal {
+    @apply inline-flex items-center justify-center gap-2 font-semibold rounded-xl px-4 py-2.5 text-sm transition-all duration-200 select-none disabled:opacity-50 disabled:cursor-not-allowed;
+    background-color: #14B8A6;
+    color: #FFFFFF;
+  }
+  .quelo-btn-teal:hover:not(:disabled) {
+    background-color: #0D9488;
+  }
+
+  .quelo-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 font-semibold rounded-xl px-4 py-2.5 text-sm border border-[#D8E2E0] bg-white text-[#082D2B] transition-all duration-200 select-none disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .quelo-btn-secondary:hover:not(:disabled) {
+    background-color: #E8F7F4;
+    border-color: #14B8A6;
+  }
+
+  .quelo-btn-mint {
+    @apply inline-flex items-center justify-center gap-2 font-semibold rounded-xl px-4 py-2.5 text-sm transition-all duration-200 select-none;
+    background-color: #E8F7F4;
+    color: #082D2B;
+  }
+  .quelo-btn-mint:hover {
+    background-color: #D2F1EB;
+  }
+
+  /* ── Quelo Inputs ── */
+  .quelo-input {
+    @apply w-full rounded-xl border border-[#D8E2E0] bg-white px-3.5 py-2.5 text-sm text-[#082D2B] placeholder-[#94A3B8] outline-none transition-all duration-150;
+  }
+  .quelo-input:focus {
+    border-color: #14B8A6;
+    box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.14);
+  }
+
+  /* ── Quelo Badges ── */
+  .quelo-badge-mint {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+    background-color: #E8F7F4;
+    color: #082D2B;
+  }
+
+  .quelo-badge-teal {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+    background-color: rgba(20, 184, 166, 0.14);
+    color: #0D9488;
+  }
+}
+
+/* ── Safe area padding for mobile bottom nav & notches ── */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+.pt-safe {
+  padding-top: max(1rem, env(safe-area-inset-top));
+}
+
+/* ── Subtle Auth & Splash Motion (prefers-reduced-motion safe) ── */
+@keyframes queloFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes queloLoopOrbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes queloLoadingSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.quelo-auth-enter {
+  animation: queloFadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.quelo-loop-orbit {
+  transform-origin: 400px 380px;
+  animation: queloLoopOrbit 42s linear infinite;
+}
+
+.quelo-loading-bar {
+  animation: queloLoadingSlide 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quelo-auth-enter,
+  .quelo-loop-orbit,
+  .quelo-loading-bar {
+    animation: none !important;
+  }
+}
+
+/* ── Subtle scrollbar ── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}

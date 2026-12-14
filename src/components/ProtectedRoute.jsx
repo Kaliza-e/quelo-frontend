@@ -1,27 +1,24 @@
-import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth, normalizeQueloRole, getDefaultRouteForRole } from '../contexts/AuthContext';
+import { QueloSplash } from './brand/QueloBrand';
 
-/**
- * ProtectedRoute ensures the user is authenticated and has one of the allowedRoles.
- * If not authenticated, redirects to /login.
- * If authenticated but role not allowed, redirects to the appropriate dashboard based on actual role.
- * If children are provided, renders them; otherwise renders an <Outlet/> for nested routes.
- */
 const ProtectedRoute = ({ allowedRoles, children }) => {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, initializing } = useAuth();
+
+  if (initializing) {
+    return <QueloSplash message="Verifying your session..." />;
+  }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
 
-  const role = user?.role || 'PASSENGER';
-  if (!allowedRoles.includes(role)) {
-    const target = role === 'ADMIN' ? '/admin' : role === 'DRIVER' ? '/driver' : '/dashboard';
-    return <Navigate to={target} replace />;
+  const normalized = normalizeQueloRole(user?.role);
+
+  if (allowedRoles && !allowedRoles.includes(normalized)) {
+    return <Navigate to={getDefaultRouteForRole(normalized)} replace />;
   }
 
-  // Role matches – render children if supplied, otherwise render nested outlet
   return children ? <>{children}</> : <Outlet />;
 };
 

@@ -1,111 +1,53 @@
-import SockJS from 'sockjs-client';
-import { Client } from '@stomp/stompjs';
+/**
+ * Quelo Realtime WebSocket Client (NestJS Socket.IO contract)
+ *
+ * Namespaces:
+ * - /ws/tracking : rooms `live-bus` and `bus:{busId}` -> event `bus:location`
+ * - /ws/queues   : room `service:{serviceId}`         -> event `queue:updated`
+ */
 
-const WS_URL =
-  import.meta.env.VITE_WS_URL ||
-  'https://movia-backend1.onrender.com/ws';
+const WS_BASE_URL = import.meta.env.VITE_WS_URL || 'http://localhost:8080';
 
 class WebSocketService {
-
   constructor() {
-    this.client = null;
+    this.trackingSocket = null;
     this.connected = false;
   }
 
-  connect(onMessage) {
+  async connect(onMessage, busId = null) {
+    if (this.connected && this.trackingSocket) return;
+    try {
+      const { io } = await import('socket.io-client');
+      this.trackingSocket = io(`${WS_BASE_URL}/ws/tracking`, {
+        transports: ['websocket', 'polling'],
+        reconnection: true,
+        reconnectionDelay: 3000,
+      });
 
-    if (this.connected) {
-      console.log('WebSocket already connected');
-      return;
-    }
-
-    const socket = new SockJS(WS_URL);
-
-    this.client = new Client({
-
-      webSocketFactory: () => socket,
-
-      reconnectDelay: 5000,
-
-      heartbeatIncoming: 4000,
-      heartbeatOutgoing: 4000,
-
-      debug: (str) => {
-        console.log('[WS]', str);
-      },
-
-      onConnect: () => {
-
-        console.log('Connected to WebSocket');
+      this.trackingSocket.on('connect', () => {
         this.connected = true;
+        this.trackingSocket.emit('bus:subscribe', busId ? { busId } : {});
+      });
 
-        // Subscribe to topic
-        this.client.subscribe(
+      this.trackingSocket.on('bus:location', (payload) => {
+        if (typeof onMessage === 'function') {
+          onMessage(payload);
+        }
+      });
 
-          '/topic/live-bus',
-
-          (message) => {
-
-            try {
-              const data = JSON.parse(message.body);
-              console.log('Received bus location:', data);
-              onMessage(data);
-            } catch (error) {
-              console.error('Error parsing WebSocket message:', error);
-            }
-          }
-        );
-      },
-
-      onStompError: (frame) => {
-
-        console.error('STOMP Error:', frame);
+      this.trackingSocket.on('disconnect', () => {
         this.connected = false;
-      },
-
-      onWebSocketError: (error) => {
-
-        console.error('WebSocket Error:', error);
-        this.connected = false;
-      },
-
-      onDisconnect: () => {
-        console.log('WebSocket disconnected');
-        this.connected = false;
-      }
-    });
-
-    this.client.activate();
+      });
+    } catch (error) {
+      console.warn('Realtime Socket.IO client unavailable:', error);
+    }
   }
 
   disconnect() {
-
-    if (this.client && this.connected) {
-
-      this.client.deactivate();
+    if (this.trackingSocket) {
+      this.trackingSocket.disconnect();
+      this.trackingSocket = null;
       this.connected = false;
-
-      console.log('WebSocket disconnected');
-    }
-  }
-
-  sendLocation(data) {
-
-    if (this.client && this.connected) {
-
-      try {
-        this.client.publish({
-
-          destination: '/app/bus-location',
-          body: JSON.stringify(data),
-        });
-
-        console.log('Location sent:', data);
-      } catch (error) {
-        console.error('Error sending location:', error);
-      }
-    } else {
-      console.warn('WebSocket not connected, cannot send location');
     }
   }
 
@@ -114,5 +56,4 @@ class WebSocketService {
   }
 }
 
-export const wsService =
-  new WebSocketService();
+export const wsService = new WebSocketService();

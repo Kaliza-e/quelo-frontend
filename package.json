@@ -1,7 +1,7 @@
 {
-  "name": "movia-frontend",
+  "name": "quelo-frontend",
   "private": true,
-  "version": "0.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -24,6 +24,7 @@
     "date-fns": "^4.3.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.17.0",
+    "motion": "^14.10.1",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "react-leaflet": "^5.0.0",

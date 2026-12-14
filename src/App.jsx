@@ -1,79 +1,159 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
-import  Login  from  './pages/Login';
-import  Register  from './pages/Register';
-import  LiveTracking from './pages/LiveTracking';
-import PassengerDashboard from './pages/passenger/Dashboard';
-import PassengerNotifications from './pages/passenger/Notifications';
-import DriverDashboard from './pages/driver/Dashboard';
-import DriverSchedules from './pages/driver/Schedules';
-import AdminDashboard from './pages/admin/Dashboard';
-import AdminRoutes from './pages/admin/Routes';
-import AdminBuses from './pages/admin/Buses';
-import AdminSchedules from './pages/admin/Schedules';
-import AdminDrivers from './pages/admin/Drivers';
-import AdminBookings from './pages/admin/Bookings';
-import AdminBusCompanies from './pages/admin/BusCompanies';
-import BookTicket from './pages/passenger/BookTicket';
-import MyTickets from './pages/passenger/MyTickets';
-import MyTrips from './pages/driver/MyTrips';
-import USSDSimulator from './pages/passenger/USSDSimulator';
-import NotFound from './pages/NotFound';
-import { useAuth } from './contexts/AuthContext';
+import { Toaster } from 'sonner';
 import ProtectedRoute from './components/ProtectedRoute';
+import { QueloSplash } from './components/brand/QueloBrand';
 
-// Simple wrapper to route users to the appropriate role-based dashboard dynamically
-const RoleDashboardRedirect = () => {
-  const { user, isAuthenticated } = useAuth();
-  
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
-  
-  const role = user?.role || 'PASSENGER';
-  if (role === 'ADMIN') {
-    return <Navigate to="/admin" replace />;
-  } else if (role === 'DRIVER') {
-    return <Navigate to="/driver" replace />;
-  }
-  
-  return <PassengerDashboard />;
-};
+// Code-split routes for fast initial load & PWA performance
+const Splash = lazy(() => import('./pages/Splash'));
+const Login = lazy(() => import('./pages/Login'));
+const Register = lazy(() => import('./pages/Register'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const NotFound = lazy(() => import('./pages/NotFound'));
+
+// Community App
+const QueloHome = lazy(() => import('./pages/quelo/QueloHome'));
+const SmartQueue = lazy(() => import('./pages/quelo/SmartQueue'));
+const LostAndFound = lazy(() => import('./pages/quelo/LostAndFound'));
+const Activity = lazy(() => import('./pages/quelo/Activity'));
+const Profile = lazy(() => import('./pages/quelo/Profile'));
+
+// Institution Workspace
+const InstitutionOverview = lazy(() => import('./pages/institution/InstitutionOverview'));
+const QueueOperatorDesk = lazy(() => import('./pages/institution/QueueOperatorDesk'));
+const InstitutionServices = lazy(() => import('./pages/institution/InstitutionServices'));
+const InstitutionLostFound = lazy(() => import('./pages/institution/InstitutionLostFound'));
+const InstitutionStaffReports = lazy(() => import('./pages/institution/InstitutionStaffReports'));
+
+// Platform Administration Workspace
+const PlatformOverview = lazy(() => import('./pages/platform/PlatformOverview'));
+const PlatformInstitutions = lazy(() => import('./pages/platform/PlatformInstitutions'));
+const PlatformUsers = lazy(() => import('./pages/platform/PlatformUsers'));
+const PlatformAuditSettings = lazy(() => import('./pages/platform/PlatformAuditSettings'));
 
 function App() {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 640);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
   return (
-    <Routes>
-      {/* AUTH */}
-      <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
+    <>
+      <Toaster
+        position={isMobile ? 'top-center' : 'top-right'}
+        offset={isMobile ? 12 : 20}
+        gap={10}
+        visibleToasts={4}
+      />
+      <Suspense fallback={<QueloSplash message="Loading Quelo…" />}>
+        <Routes>
+          {/* Entry Splash -> hydrates session & directs to Auth or Role Destination */}
+          <Route path="/" element={<Splash />} />
+          <Route path="/splash" element={<Splash />} />
 
-      {/* MAIN */}
-      <Route path="/liveTracking" element={<LiveTracking />} />
-      <Route path="/dashboard" element={<RoleDashboardRedirect />} />
-      
-      {/* PASSENGER ONLY */}
-      <Route path="/book" element={<ProtectedRoute allowedRoles={['PASSENGER']}><BookTicket/></ProtectedRoute>} />
-      <Route path="/myTickets" element={<ProtectedRoute allowedRoles={['PASSENGER']}><MyTickets/></ProtectedRoute>} />
-      <Route path="/notifications" element={<ProtectedRoute allowedRoles={['PASSENGER']}><PassengerNotifications/></ProtectedRoute>} />
-      <Route path="/ussd" element={<USSDSimulator/>} />
+          {/* Authentication */}
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
 
-      {/* DRIVER ONLY */}
-      <Route path="/driver" element={<ProtectedRoute allowedRoles={['DRIVER']}><DriverDashboard /></ProtectedRoute>} />
-      <Route path="/driver/schedule" element={<ProtectedRoute allowedRoles={['DRIVER']}><DriverSchedules/></ProtectedRoute>} />
-      <Route path="/driver/my-trips" element={<ProtectedRoute allowedRoles={['DRIVER']}><MyTrips/></ProtectedRoute>} />
-      
-      {/* ADMIN ONLY */}
-      <Route path="/admin" element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminDashboard /></ProtectedRoute>} />
-      <Route path="/admin/routes" element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminRoutes /></ProtectedRoute>} />
-      <Route path="/admin/buses" element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminBuses /></ProtectedRoute>} />
-      <Route path="/admin/schedules" element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminSchedules /></ProtectedRoute>} />
-      <Route path="/admin/drivers" element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminDrivers/></ProtectedRoute>} />
-      <Route path="/admin/bookings" element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminBookings /></ProtectedRoute>} />
-      <Route path="/admin/bus-companies" element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminBusCompanies /></ProtectedRoute>} />
+          {/* Unified Community Services */}
+          <Route path="/home" element={<QueloHome />} />
+          <Route path="/queues" element={<SmartQueue />} />
+          <Route path="/lost-found" element={<LostAndFound />} />
+          <Route path="/activity" element={<Activity />} />
+          <Route path="/profile" element={<Profile />} />
 
-      {/* DEFAULT */}
-      <Route path="/" element={<Navigate to="/dashboard" replace />} />
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+          {/* Institution Workspace (Operators & Institution Admins) */}
+          <Route
+            path="/institution"
+            element={
+              <ProtectedRoute allowedRoles={['OPERATOR', 'INSTITUTION_ADMIN', 'PLATFORM_ADMIN']}>
+                <InstitutionOverview />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/institution/queue-desk"
+            element={
+              <ProtectedRoute allowedRoles={['OPERATOR', 'INSTITUTION_ADMIN', 'PLATFORM_ADMIN']}>
+                <QueueOperatorDesk />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/institution/services"
+            element={
+              <ProtectedRoute allowedRoles={['INSTITUTION_ADMIN', 'PLATFORM_ADMIN']}>
+                <InstitutionServices />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/institution/lost-found"
+            element={
+              <ProtectedRoute allowedRoles={['OPERATOR', 'INSTITUTION_ADMIN', 'PLATFORM_ADMIN']}>
+                <InstitutionLostFound />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/institution/staff"
+            element={
+              <ProtectedRoute allowedRoles={['INSTITUTION_ADMIN', 'PLATFORM_ADMIN']}>
+                <InstitutionStaffReports />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Platform Administration (Strictly separated governance workspace) */}
+          <Route
+            path="/platform"
+            element={
+              <ProtectedRoute allowedRoles={['PLATFORM_ADMIN']}>
+                <PlatformOverview />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/platform/institutions"
+            element={
+              <ProtectedRoute allowedRoles={['PLATFORM_ADMIN']}>
+                <PlatformInstitutions />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/platform/users"
+            element={
+              <ProtectedRoute allowedRoles={['PLATFORM_ADMIN']}>
+                <PlatformUsers />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/platform/audit"
+            element={
+              <ProtectedRoute allowedRoles={['PLATFORM_ADMIN']}>
+                <PlatformAuditSettings />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Safe redirects for legacy bookmarks */}
+          <Route path="/dashboard" element={<Navigate to="/home" replace />} />
+          <Route path="/admin" element={<Navigate to="/platform" replace />} />
+          <Route path="/driver" element={<Navigate to="/institution/queue-desk" replace />} />
+
+          {/* Fallback */}
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Suspense>
+    </>
   );
 }
 

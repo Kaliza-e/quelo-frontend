@@ -8,57 +8,43 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Outfit', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
       },
       colors: {
+        quelo: {
+          deep: '#082D2B',
+          teal: '#14B8A6',
+          'teal-dark': '#0D9488',
+          mint: '#E8F7F4',
+          bg: '#F8FAF9',
+          slate: '#64748B',
+          white: '#FFFFFF',
+        },
         primary: {
-          DEFAULT: '#6C63FF',
-          light: '#8B85FF',
-          dark: '#5A52E0',
+          DEFAULT: '#14B8A6',
+          light: '#E8F7F4',
+          dark: '#082D2B',
         },
-        secondary: {
-          DEFAULT: '#4F8EF7',
-          light: '#74A9FF',
-          dark: '#3A76E0',
-        },
-        accent: {
-          DEFAULT: '#6C63FF',
-          light: '#EEF0FF',
-        },
-        background: '#EEF0FF',
+        background: '#F8FAF9',
         surface: '#FFFFFF',
-        muted: '#F3F4F6',
-        border: '#E5E7EB',
+        muted: '#F1F5F4',
+        border: '#E2E8E7',
         text: {
-          DEFAULT: '#1A1A2E',
-          muted: '#6B7280',
+          DEFAULT: '#082D2B',
+          muted: '#64748B',
         },
-        success: '#22C55E',
-        warning: '#F59E0B',
-        danger: '#EF4444',
       },
       borderRadius: {
-        'card': '16px',
+        'card': '18px',
         'button': '12px',
         'pill': '999px',
       },
       boxShadow: {
-        'card': '0 2px 16px rgba(108, 99, 255, 0.07)',
-        'card-hover': '0 8px 32px rgba(108, 99, 255, 0.13)',
-        'input-focus': '0 0 0 3px rgba(108, 99, 255, 0.15)',
-      },
-      animation: {
-        'float-slow': 'floatSlow 4s ease-in-out infinite',
-        'float-medium': 'floatSlow 3s ease-in-out infinite',
-        'float-fast': 'floatSlow 2s ease-in-out infinite',
-      },
-      keyframes: {
-        floatSlow: {
-          '0%, 100%': { transform: 'translateY(0px)' },
-          '50%': { transform: 'translateY(-8px)' },
-        },
+        'card': '0 1px 3px rgba(8, 45, 43, 0.04), 0 4px 16px rgba(8, 45, 43, 0.04)',
+        'card-hover': '0 8px 24px rgba(8, 45, 43, 0.08)',
+        'soft': '0 2px 10px rgba(8, 45, 43, 0.05)',
       },
     },
   },
   plugins: [],
-}
+};
